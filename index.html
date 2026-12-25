@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CircuitTutor AI — Adaptive Embedded Tutor</title><style>body{font-family:system-ui;margin:0;background:#f6f7fb;color:#18202c}main{max-width:860px;margin:auto;padding:24px}.card{background:#fff;border-radius:16px;padding:22px;box-shadow:0 2px 12px #0001;margin:16px 0}button{display:block;width:100%;text-align:left;margin:8px 0;padding:13px;border:1px solid #ccd6e0;border-radius:10px;background:#fff;cursor:pointer}button:hover{border-color:#5b5bd6}.bar{height:12px;background:#e5e8f0;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#5b5bd6}.tag{color:#5b5bd6;font-weight:700}</style></head><body><main><h1>CircuitTutor AI</h1><p>An adaptive AI tutor for embedded-systems students. A Bayesian Knowledge Tracing model estimates mastery per topic and always asks the question you most need next — no API key, runs fully offline.</p><section class="card"><div class="tag" id="topic"></div><h2 id="q"></h2><div id="opts"></div><p id="fb"></p></section><section class="card"><h2>Your mastery map (AI estimate)</h2><div id="map"></div><p id="next"></p></section></main><script>
+// Bayesian Knowledge Tracing: P(known) updated from each answer.
+const bank=[
+{t:'CAN Bus',q:'Two CAN nodes start together, IDs 0x100 and 0x050. Who wins arbitration?',o:['0x100','0x050','Both stop','The faster clock'],a:1,e:'Lower ID = more dominant zeros = wins; the loser retries automatically.'},
+{t:'CAN Bus',q:'A 500 kbit/s CAN bus, how many 120Ω terminators and where?',o:['One, at the ECU','Two, at both physical ends','None needed','One per node'],a:1,e:'Exactly two, at the two ends of the trunk, giving 60Ω differential.'},
+{t:'RTOS',q:'A high-priority task waits on a mutex held by a low-priority task. The classic fix?',o:['Bigger stack','Priority inheritance','Disable interrupts forever','Polling'],a:1,e:'Priority inheritance temporarily boosts the holder so it releases sooner.'},
+{t:'RTOS',q:'Why put sensor sampling in a DMA + interrupt path instead of polling?',o:['Looks advanced','Frees CPU and gives deterministic timing','Uses more power','Avoids drivers'],a:1,e:'DMA moves data without CPU; interrupts timestamp events deterministically.'},
+{t:'PID Control',q:'Your ball-balancing loop oscillates. First knob to try?',o:['Raise Kp a lot','Add/increase derivative action or lower Kp','Remove feedback','Sample slower'],a:1,e:'Derivative damps oscillation; excessive Kp is the usual cause.'},
+{t:'PID Control',q:'Steady-state error remains but response is stable. Which term fixes it?',o:['Proportional','Integral','Derivative','Feedforward only'],a:1,e:'Integral accumulates past error and removes steady-state offset.'},
+{t:'Edge AI',q:'INT8 quantization of a YOLO model mainly trades what for speed?',o:['Nothing','A little accuracy for much smaller/faster inference','Training data','Camera resolution'],a:1,e:'INT8 shrinks weights ~4x and lets NPUs run far faster, with small accuracy loss if calibrated.'},
+{t:'Edge AI',q:'Why calibrate a quantized model with representative images?',o:['To set activation ranges correctly','To label the test set','To warm up the NPU','It is optional decoration'],a:0,e:'Calibration fixes activation scales so INT8 values keep their meaning.'}];
+let mastery={};bank.forEach(x=>mastery[x.t]=.35);let cur=null,asked=0;
+function pick(){ // AI policy: weakest topic first, unseen questions preferred
+ const topics=Object.entries(mastery).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+ for(const t of topics){const c=bank.filter(x=>x.t===t&&!x.seen);if(c.length)return c[0]}
+ bank.forEach(x=>x.seen=false);return pick()}
+function show(){cur=pick();cur.seen=true;document.getElementById('topic').textContent='Topic: '+cur.t+' · estimated mastery '+Math.round(mastery[cur.t]*100)+'%';
+ document.getElementById('q').textContent=cur.q;document.getElementById('fb').textContent='';
+ document.getElementById('opts').innerHTML=cur.o.map((o,i)=>`<button onclick="answer(${i})">${o}</button>`).join('');drawMap()}
+function answer(i){const ok=i===cur.a;asked++;
+ // BKT update with guess/slip probabilities
+ const p=mastery[cur.t],guess=.25,slip=.1;
+ const post=ok?(p*(1-slip))/(p*(1-slip)+(1-p)*guess):(p*slip)/(p*slip+(1-p)*(1-guess));
+ mastery[cur.t]=Math.min(.98,post+(1-post)*.12); // learning transition
+ document.getElementById('fb').innerHTML=(ok?'✅ Correct. ':'❌ Not quite. ')+cur.e+' <button style="display:inline;width:auto" onclick="show()">Next question →</button>';
+ document.getElementById('opts').innerHTML='';drawMap()}
+function drawMap(){document.getElementById('map').innerHTML=Object.entries(mastery).map(([t,p])=>`<p>${t} — ${Math.round(p*100)}%</p><div class="bar"><i style="width:${p*100}%"></i></div>`).join('');
+ const weak=Object.entries(mastery).sort((a,b)=>a[1]-b[1])[0];
+ document.getElementById('next').textContent='AI recommendation: focus next on '+weak[0]+' ('+Math.round(weak[1]*100)+'% mastery). Questions answered: '+asked}
+show();
+</script></body></html>
